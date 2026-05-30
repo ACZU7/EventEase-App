@@ -1,0 +1,42 @@
+@page "/events"
+
+<PageTitle>Events</PageTitle>
+
+<h1>Events</h1>
+
+<Virtualize TItem="EventInfo" Items="EventList" Context="evt" ItemSize="220">
+    <EventCard @bind-EventName="evt.Name"
+              @bind-EventDate="evt.Date"
+              @bind-EventLocation="evt.Location" />
+
+    <div class="mb-2">
+        @if (Session.IsRegistered(evt.Id))
+        {
+            <span class="badge text-bg-success me-2">Registered</span>
+        }
+        @if (Session.IsAttended(evt.Id))
+        {
+            <span class="badge text-bg-primary">Attended</span>
+        }
+    </div>
+
+    <div class="mb-4">
+        <NavLink class="btn btn-primary me-2" href="@($"/events/{evt.Id}")">Details</NavLink>
+        <NavLink class="btn btn-outline-primary" href="@($"/events/{evt.Id}/register")">Register</NavLink>
+    </div>
+</Virtualize>
+
+@code {
+    [Inject]
+    public EventService EventService { get; set; } = default!;
+
+    [Inject]
+    public UserSessionService Session { get; set; } = default!;
+
+    private ICollection<EventInfo> EventList => EventService.GetEvents();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureInitializedAsync();
+    }
+}

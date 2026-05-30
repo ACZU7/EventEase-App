@@ -1,0 +1,133 @@
+<EditForm EditContext="_editContext">
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label">Event name</label>
+                <InputText class="form-control" @bind-Value="_model.Name" />
+                <ValidationMessage For="@(() => _model.Name)" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Date</label>
+                <InputDate class="form-control" TValue="DateTime" @bind-Value="_model.Date" />
+                <ValidationMessage For="@(() => _model.Date)" />
+            </div>
+
+            <div class="mb-0">
+                <label class="form-label">Location</label>
+                <InputText class="form-control" @bind-Value="_model.Location" />
+                <ValidationMessage For="@(() => _model.Location)" />
+            </div>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private readonly EventCardModel _model = new();
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _messageStore = default!;
+
+    [Parameter]
+    public string EventName { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> EventNameChanged { get; set; }
+
+    [Parameter]
+    public DateTime EventDate { get; set; }
+
+    [Parameter]
+    public EventCallback<DateTime> EventDateChanged { get; set; }
+
+    [Parameter]
+    public string EventLocation { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> EventLocationChanged { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _editContext = new EditContext(_model);
+        _messageStore = new ValidationMessageStore(_editContext);
+        _editContext.OnFieldChanged += async (_, args) => await OnFieldChanged(args);
+
+        ValidateAndNotify();
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Only hydrate the local editable model from parameters.
+        // Invalid input is kept local and is not propagated back to the parent until valid.
+        _model.Name = EventName;
+        _model.Date = EventDate;
+        _model.Location = EventLocation;
+
+        ValidateAndNotify();
+    }
+
+    private async Task OnFieldChanged(FieldChangedEventArgs args)
+    {
+        ValidateAndNotify();
+
+        if (_editContext.GetValidationMessages(args.FieldIdentifier).Any())
+        {
+            return;
+        }
+
+        if (args.FieldIdentifier.FieldName == nameof(EventCardModel.Name))
+        {
+            await EventNameChanged.InvokeAsync(_model.Name);
+        }
+        else if (args.FieldIdentifier.FieldName == nameof(EventCardModel.Date))
+        {
+            await EventDateChanged.InvokeAsync(_model.Date);
+        }
+        else if (args.FieldIdentifier.FieldName == nameof(EventCardModel.Location))
+        {
+            await EventLocationChanged.InvokeAsync(_model.Location);
+        }
+    }
+
+    private void ValidateAndNotify()
+    {
+        _messageStore.Clear();
+
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(_model, new ValidationContext(_model), results, validateAllProperties: true);
+
+        foreach (var result in results)
+        {
+            var members = result.MemberNames?.Any() == true
+                ? result.MemberNames
+                : new[] { string.Empty };
+
+            foreach (var member in members)
+            {
+                _messageStore.Add(new FieldIdentifier(_model, member), result.ErrorMessage ?? "Invalid value.");
+            }
+        }
+
+        _editContext.NotifyValidationStateChanged();
+    }
+
+    private sealed class EventCardModel : IValidatableObject
+    {
+        [Required]
+        [StringLength(100, MinimumLength = 2)]
+        public string Name { get; set; } = string.Empty;
+
+        public DateTime Date { get; set; } = DateTime.Today;
+
+        [Required]
+        [StringLength(100, MinimumLength = 2)]
+        public string Location { get; set; } = string.Empty;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (Date.Date < DateTime.Today)
+            {
+                yield return new ValidationResult("Date must be today or later.", new[] { nameof(Date) });
+            }
+        }
+    }
+}

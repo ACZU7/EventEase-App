@@ -1,0 +1,123 @@
+@page "/events/{EventId:int}/register"
+
+<PageTitle>Event Registration</PageTitle>
+
+<h1>Event Registration</h1>
+
+@if (Event is null)
+{
+    <p>Event not found.</p>
+    <NavLink class="btn btn-secondary" href="/events">Back to events</NavLink>
+}
+else
+{
+    <EventCard @bind-EventName="Event.Name"
+              @bind-EventDate="Event.Date"
+              @bind-EventLocation="Event.Location" />
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+    }
+
+    @if (Submitted)
+    {
+        <div class="alert alert-success" role="alert">
+            Registration submitted for <strong>@Event.Name</strong>.
+        </div>
+
+        <NavLink class="btn btn-secondary" href="@($"/events/{Event.Id}")">Back to details</NavLink>
+    }
+    else
+    {
+        <EditForm Model="Registration" OnValidSubmit="HandleValidSubmit">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label class="form-label">Full name</label>
+                <InputText class="form-control" @bind-Value="Registration.FullName" />
+                <ValidationMessage For="@(() => Registration.FullName)" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <InputText class="form-control" @bind-Value="Registration.Email" />
+                <ValidationMessage For="@(() => Registration.Email)" />
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Submit registration</button>
+                <NavLink class="btn btn-secondary" href="@($"/events/{Event.Id}")">Cancel</NavLink>
+            </div>
+        </EditForm>
+    }
+}
+
+@code {
+    [Parameter]
+    public int EventId { get; set; }
+
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
+    public EventService EventService { get; set; } = default!;
+
+    [Inject]
+    public UserSessionService Session { get; set; } = default!;
+
+    private EventInfo? Event { get; set; }
+
+    private RegistrationInfo Registration { get; } = new();
+
+    private bool Submitted { get; set; }
+
+    private string? ErrorMessage { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        Event = EventService.GetById(EventId);
+
+        if (Event is null)
+        {
+            NavigationManager.NavigateTo("/not-found", replace: true);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureInitializedAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var existing = Session.GetRegistration(EventId);
+        if (existing is not null)
+        {
+            Registration.FullName = existing.FullName;
+            Registration.Email = existing.Email;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        ErrorMessage = null;
+
+        try
+        {
+            await Session.RegisterAsync(EventId, Registration);
+            Submitted = true;
+        }
+        catch (ValidationException ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+}

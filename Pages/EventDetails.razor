@@ -1,0 +1,82 @@
+@page "/events/{EventId:int}"
+
+<PageTitle>Event Details</PageTitle>
+
+<h1>Event Details</h1>
+
+@if (Event is null)
+{
+    <p>Event not found.</p>
+    <NavLink class="btn btn-secondary" href="/events">Back to events</NavLink>
+}
+else
+{
+    <EventCard @bind-EventName="Event.Name"
+              @bind-EventDate="Event.Date"
+              @bind-EventLocation="Event.Location" />
+
+    <div class="mb-3">
+        @if (Session.IsRegistered(Event.Id))
+        {
+            <span class="badge text-bg-success me-2">Registered</span>
+        }
+        else
+        {
+            <span class="badge text-bg-secondary me-2">Not registered</span>
+        }
+
+        @if (Session.IsAttended(Event.Id))
+        {
+            <span class="badge text-bg-primary">Attended</span>
+        }
+    </div>
+
+    <div class="d-flex gap-2">
+        <NavLink class="btn btn-secondary" href="/events">Back to events</NavLink>
+        <NavLink class="btn btn-primary" href="@($"/events/{Event.Id}/register")">Register</NavLink>
+        <button type="button" class="btn btn-outline-primary" @onclick="ToggleAttendance">
+            @(Session.IsAttended(Event.Id) ? "Unmark attended" : "Mark attended")
+        </button>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int EventId { get; set; }
+
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
+    public EventService EventService { get; set; } = default!;
+
+    [Inject]
+    public UserSessionService Session { get; set; } = default!;
+
+    private EventInfo? Event { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        Event = EventService.GetById(EventId);
+
+        if (Event is null)
+        {
+            NavigationManager.NavigateTo("/not-found", replace: true);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureInitializedAsync();
+    }
+
+    private async Task ToggleAttendance()
+    {
+        if (Event is null)
+        {
+            return;
+        }
+
+        await Session.ToggleAttendanceAsync(Event.Id);
+    }
+}
